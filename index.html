@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>マリーゴールド プラットフォーム試作（v0.2 検証版）</title>
+  <style>
+    :root {
+      --bg: #f6f5f0;
+      --card: #ffffff;
+      --ink: #1f2421;
+      --muted: #5c665f;
+      --accent: #c77c14;
+      --accent-ink: #ffffff;
+      --ok: #1b6b46;
+      --warn: #9a3412;
+      --border: #d9dcd7;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.5;
+    }
+    .wrap { max-width: 780px; margin: 0 auto; padding: 16px; }
+    h1 { font-size: 1.25rem; margin: 0 0 12px; }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .tab {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--ink);
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab.active {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border-color: var(--accent);
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    label { display: block; font-size: 0.9rem; font-weight: 600; margin-bottom: 6px; }
+    textarea, select, input[type="text"] {
+      width: 100%;
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 0.95rem;
+      background: #fff;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+    button.primary {
+      background: #1d4ed8;
+      color: #fff;
+      border: none;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.ok {
+      background: var(--ok);
+      color: #fff;
+      border: none;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.ghost {
+      background: #eef0ec;
+      color: var(--ink);
+      border: 1px solid var(--border);
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .badge {
+      display: inline-block;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+    .badge.ok { background: #dcfce7; color: var(--ok); }
+    .badge.warn { background: #ffedd5; color: var(--warn); }
+    pre {
+      background: #141816;
+      color: #e6f2eb;
+      padding: 14px;
+      border-radius: 12px;
+      overflow-x: auto;
+      font-size: 0.82rem;
+    }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    .note-box {
+      border-left: 4px solid var(--accent);
+      background: #faf7f0;
+      padding: 12px;
+      border-radius: 8px;
+      margin: 10px 0;
+    }
+    .small { font-size: 0.85rem; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>マリーゴールド プラットフォーム試作（v0.2 検証版）</h1>
+
+    <div class="tabs">
+      <button class="tab active" data-tab="family">1. 本人・家族（「人生の栞」・同意）</button>
+      <button class="tab" data-tab="staff">2. 現場スタッフ（見守り・確認）</button>
+      <button class="tab" data-tab="json">3. 共通JSON・スキーマ検証</button>
+    </div>
+
+    <!-- Layer 4: Family UI -->
+    <section id="panel-family" class="panel active">
+      <div class="card">
+        <h2>人生の栞・共有同意</h2>
+        <label for="family-note-input">本人の希望・生活メモ（家族⇔施設間の伝言）</label>
+        <textarea id="family-note-input" rows="3"></textarea>
+
+        <div class="row">
+          <input type="checkbox" id="consent-checkbox" style="width:auto;" />
+          <label for="consent-checkbox" style="margin:0;">富田ケアセンター（ショートステイ）への共有に同意する</label>
+        </div>
+
+        <div class="row">
+          <button class="primary" id="save-family-btn">内容を保存する</button>
+        </div>
+
+        <div id="family-ack-status" class="note-box small"></div>
+      </div>
+    </section>
+
+    <!-- Layer 4: Staff UI -->
+    <section id="panel-staff" class="panel">
+      <div class="card">
+        <h2>現場スタッフ確認（Human-in-the-Loop）</h2>
+        <div id="staff-blocked-msg" class="note-box" style="display:none; border-left-color: var(--warn);">
+          <strong>共有停止中：</strong> 本人・家族の同意がOFFのため、共有伝言と下書き生成を停止しています。
+        </div>
+
+        <div id="staff-content">
+          <div class="note-box">
+            <div class="small">種別：常設の生活希望・緊急連絡ルール</div>
+            <div id="staff-note-text" style="font-weight:600; margin-top:4px;"></div>
+          </div>
+
+          <label for="quick-tag-select">定型クイックタグ（任意・入力省略可）</label>
+          <select id="quick-tag-select">
+            <option value="">指定なし</option>
+            <option value="extra_caution_noted">現在、特に注意して見守っています</option>
+            <option value="night_shift_handed_over">夜勤帯へも引き継ぎます</option>
+            <option value="already_in_practice">日常対応として実施中です</option>
+          </select>
+
+          <div style="margin-top:10px;">
+            <label for="staff-comment-input">ひとことコメント（任意・空欄でも「承知しました」で完了）</label>
+            <textarea id="staff-comment-input" rows="2" placeholder="例：承知しました。今は特に圧迫骨折もあって歩行がより困難となっておられるため、私たちも注意しています。"></textarea>
+          </div>
+
+          <div class="row">
+            <button class="ok" id="ack-btn">承知しました（ワンタップ完了）</button>
+            <button class="ghost" id="draft-btn">ケアプラン下書きに反映</button>
+          </div>
+          <div id="draft-result" class="small" style="margin-top:10px;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Layer 3: Core JSON & Strict Validator -->
+    <section id="panel-json" class="panel">
+      <div class="card">
+        <div class="row" style="justify-content:space-between; margin-top:0;">
+          <h2 style="margin:0;">共通JSON（mg.core.v0.2）＆ 厳格検証</h2>
+          <span id="validation-badge" class="badge ok">検証待ち</span>
+        </div>
+        <div id="validation-errors" class="small" style="margin-top:8px;"></div>
+        <div class="row">
+          <button class="ghost" id="revalidate-btn">再検証する</button>
+          <button class="ghost" id="copy-json-btn">JSONをコピー</button>
+        </div>
+        <pre id="json-output"></pre>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const nowIso = () => new Date().toISOString().replace(/\.\d{3}Z$/, "+09:00");
+
+    // Layer 1-3: Initial State conforming to mg.core.v0.2
+    const state = {
+      schema_version: "mg.core.v0.2",
+      record_id: "msg_20261219_0001",
+      recorded_at: "2026-12-19T07:50:00+09:00",
+      subject: {
+        mg_global_id: "mgid_01J8X9K2M4N6P8Q0R2S4T6V8W0",
+        context_scope: "short_stay_tomita",
+        life_shiori_ref: "shiori_2026_001"
+      },
+      source: {
+        ingress_level: "Lv.1",
+        channel_type: "family_portal",
+        origin_system: "marigold_mvp_ui",
+        external_ref_id: null
+      },
+      payload: {
+        domain: "family_note",
+        note_category: "standing_preference",
+        event_type: "lighting_and_fall_contact_preference",
+        severity: "normal",
+        confidence: 1.0,
+        summary: "夜は廊下の足元灯を弱く点けてほしい。転倒時はまず家族へ連絡。",
+        privacy_mode: "consent_scoped_text",
+        effective_window: {
+          mode: "persistent",
+          starts_at: "2026-12-19T00:00:00+09:00",
+          expires_at: null
+        },
+        escalation_rule: {
+          trigger_event: "fall_risk_or_fall",
+          contact_order: ["family_primary", "care_staff", "facility_nurse", "care_manager"]
+        },
+        attributes: {
+          room_zone: "corridor_and_room",
+          filter_applied: null
+        }
+      },
+      acknowledgement: {
+        status: "pending",
+        required: true,
+        comment_required: false,
+        acknowledged_by_role: null,
+        acknowledged_at: null,
+        quick_tag: null,
+        comment_optional: null
+      },
+      consent_and_governance: {
+        owner_type: "subject_or_guardian",
+        consent_status: "granted",
+        allowed_roles: ["care_staff", "nurse", "care_manager"],
+        allowed_scopes: ["shift_handover", "care_draft"],
+        external_export_permitted: false,
+        human_review: {
+          required: true,
+          status: "pending",
+          reviewed_by: null,
+          reviewed_at: null
+        }
+      },
+      audit_trail: [
+        { action: "created", actor_role: "family", timestamp: "2026-12-19T07:50:00+09:00" },
+        { action: "consent_granted", actor_role: "family", timestamp: "2026-12-19T07:50:00+09:00" }
+      ]
+    };
+
+    // Strict Validator matching mg.core.v0.2.schema.json constraints
+    function validateMarigoldRecord(rec) {
+      const errors = [];
+      const reqTop = [
+        "schema_version","record_id","recorded_at","subject","source",
+        "payload","acknowledgement","consent_and_governance","audit_trail"
+      ];
+      for (const k of reqTop) {
+        if (!(k in rec)) errors.push(`必須キー欠落: ${k}`);
+      }
+      if (rec.schema_version !== "mg.core.v0.2") errors.push("schema_version は mg.core.v0.2 が必要です");
+      if (!/^(msg|evt)_[0-9]{8}_[0-9]{4,}$/.test(rec.record_id || "")) {
+        errors.push("record_id の形式が不正です");
+      }
+      if (rec.acknowledgement?.comment_required !== false) {
+        errors.push("acknowledgement.comment_required は false 固定です");
+      }
+      if (rec.acknowledgement?.status === "acknowledged") {
+        if (!rec.acknowledgement.acknowledged_by_role || !rec.acknowledgement.acknowledged_at) {
+          errors.push("acknowledged 時は role と timestamp が必須です");
+        }
+      }
+      if (rec.payload?.effective_window?.mode === "persistent" && rec.payload.effective_window.expires_at !== null) {
+        errors.push("persistent 時は expires_at を null にしてください");
+      }
+      if (rec.consent_and_governance?.external_export_permitted !== false) {
+        errors.push("external_export_permitted は既定で false 固定です");
+      }
+      if (rec.consent_and_governance?.human_review?.required !== true) {
+        errors.push("human_review.required は true 固定です");
+      }
+      return errors;
+    }
+
+    function appendAudit(action, actorRole) {
+      state.audit_trail.push({ action, actor_role: actorRole, timestamp: nowIso() });
+    }
+
+    function render() {
+      const granted = state.consent_and_governance.consent_status === "granted";
+
+      document.getElementById("family-note-input").value = state.payload.summary;
+      document.getElementById("consent-checkbox").checked = granted;
+
+      const ack = state.acknowledgement;
+      const ackEl = document.getElementById("family-ack-status");
+      if (ack.status === "acknowledged") {
+        const commentLine = ack.comment_optional ? `<div style="margin-top:6px;">💬 ${escapeHtml(ack.comment_optional)}</div>` : "";
+        ackEl.innerHTML = `✅ <strong>富田ケアセンター（${ack.acknowledged_by_role}）が確認しました</strong>（${ack.acknowledged_at}）${commentLine}`;
+      } else {
+        ackEl.innerHTML = `⏳ <strong>施設側の確認待ちです</strong>（ワンタップで受領通知が届きます）`;
+      }
+
+      document.getElementById("staff-blocked-msg").style.display = granted ? "none" : "block";
+      document.getElementById("staff-content").style.display = granted ? "block" : "none";
+      document.getElementById("staff-note-text").textContent = state.payload.summary;
+
+      const errs = validateMarigoldRecord(state);
+      const badge = document.getElementById("validation-badge");
+      const errBox = document.getElementById("validation-errors");
+      if (errs.length === 0) {
+        badge.textContent = "VALID (v0.2)";
+        badge.className = "badge ok";
+        errBox.textContent = "スキーマ検証OK：全制約を満たしています。";
+      } else {
+        badge.textContent = `INVALID (${errs.length})`;
+        badge.className = "badge warn";
+        errBox.innerHTML = errs.map(e => `・${escapeHtml(e)}`).join("<br>");
+      }
+
+      document.getElementById("json-output").textContent = JSON.stringify(state, null, 2);
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    document.querySelectorAll(".tab").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(`panel-${btn.dataset.tab}`).classList.add("active");
+        render();
+      });
+    });
+
+    document.getElementById("save-family-btn").addEventListener("click", () => {
+      const nextSummary = document.getElementById("family-note-input").value.trim();
+      if (nextSummary) state.payload.summary = nextSummary;
+      const nextGranted = document.getElementById("consent-checkbox").checked;
+      const prevGranted = state.consent_and_governance.consent_status === "granted";
+      state.consent_and_governance.consent_status = nextGranted ? "granted" : "revoked";
+      if (prevGranted !== nextGranted) {
+        appendAudit(nextGranted ? "consent_granted" : "consent_revoked", "family");
+      }
+      state.acknowledgement.status = "pending";
+      state.acknowledgement.acknowledged_at = null;
+      state.acknowledgement.acknowledged_by_role = null;
+      appendAudit("created", "family");
+      render();
+    });
+
+    document.getElementById("ack-btn").addEventListener("click", () => {
+      if (state.consent_and_governance.consent_status !== "granted") return;
+      const tag = document.getElementById("quick-tag-select").value || null;
+      const comment = document.getElementById("staff-comment-input").value.trim() || null;
+      state.acknowledgement = {
+        status: "acknowledged",
+        required: true,
+        comment_required: false,
+        acknowledged_by_role: "care_staff",
+        acknowledged_at: nowIso(),
+        quick_tag: tag,
+        comment_optional: comment
+      };
+      appendAudit("acknowledged", "care_staff");
+      render();
+    });
+
+    document.getElementById("draft-btn").addEventListener("click", () => {
+      if (state.consent_and_governance.consent_status !== "granted") return;
+      state.consent_and_governance.human_review.status = "pending";
+      appendAudit("draft_included", "care_manager");
+      document.getElementById("draft-result").textContent =
+        "ケアプラン下書き（要・専門職承認）に伝言と確認履歴を反映しました。";
+      render();
+    });
+
+    document.getElementById("revalidate-btn").addEventListener("click", () => {
+      appendAudit("schema_validated", "system_validator");
+      render();
+    });
+
+    document.getElementById("copy-json-btn").addEventListener("click", async () => {
+      await navigator.clipboard.writeText(JSON.stringify(state, null, 2));
+      document.getElementById("validation-errors").textContent = "JSONをクリップボードにコピーしました。";
+    });
+
+    render();
+  </script>
+</body>
+</html>
