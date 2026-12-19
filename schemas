@@ -1,0 +1,235 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://marigold-inc.com/schemas/mg.core.v0.2.schema.json",
+  "title": "Marigold Core Common Envelope v0.2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "record_id",
+    "recorded_at",
+    "subject",
+    "source",
+    "payload",
+    "acknowledgement",
+    "consent_and_governance",
+    "audit_trail"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "mg.core.v0.2"
+    },
+    "record_id": {
+      "type": "string",
+      "pattern": "^(msg|evt)_[0-9]{8}_[0-9]{4,}$"
+    },
+    "recorded_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "subject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mg_global_id", "context_scope", "life_shiori_ref"],
+      "properties": {
+        "mg_global_id": { "type": "string", "minLength": 8 },
+        "context_scope": { "type": "string", "minLength": 1 },
+        "life_shiori_ref": { "type": ["string", "null"] }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ingress_level", "channel_type", "origin_system", "external_ref_id"],
+      "properties": {
+        "ingress_level": { "type": "string", "enum": ["Lv.1", "Lv.2", "Lv.3"] },
+        "channel_type": {
+          "type": "string",
+          "enum": ["family_portal", "edge_sensor_adapter", "fhir_adapter", "webhook_import"]
+        },
+        "origin_system": { "type": "string", "minLength": 1 },
+        "external_ref_id": { "type": ["string", "null"] }
+      }
+    },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "domain",
+        "note_category",
+        "event_type",
+        "severity",
+        "confidence",
+        "summary",
+        "privacy_mode",
+        "effective_window",
+        "escalation_rule",
+        "attributes"
+      ],
+      "properties": {
+        "domain": { "type": "string", "enum": ["family_note", "care_event"] },
+        "note_category": {
+          "type": "string",
+          "enum": ["standing_preference", "emergency_protocol", "temporary_handover", "sensor_signal"]
+        },
+        "event_type": { "type": "string", "minLength": 1 },
+        "severity": { "type": "string", "enum": ["normal", "low", "medium", "high"] },
+        "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "privacy_mode": {
+          "type": "string",
+          "enum": [
+            "consent_scoped_text",
+            "edge_abstracted_no_raw_video",
+            "pseudonymized_summary"
+          ]
+        },
+        "effective_window": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["mode", "starts_at", "expires_at"],
+          "properties": {
+            "mode": { "type": "string", "enum": ["persistent", "temporary", "event_scoped"] },
+            "starts_at": { "type": "string", "format": "date-time" },
+            "expires_at": { "type": ["string", "null"], "format": "date-time" }
+          },
+          "allOf": [
+            {
+              "if": { "properties": { "mode": { "const": "persistent" } } },
+              "then": { "properties": { "expires_at": { "type": "null" } } }
+            },
+            {
+              "if": { "properties": { "mode": { "const": "temporary" } } },
+              "then": { "required": ["expires_at"], "properties": { "expires_at": { "type": "string" } } }
+            }
+          ]
+        },
+        "escalation_rule": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["trigger_event", "contact_order"],
+          "properties": {
+            "trigger_event": { "type": ["string", "null"] },
+            "contact_order": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": ["family_primary", "care_staff", "facility_nurse", "care_manager"]
+              }
+            }
+          }
+        },
+        "attributes": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["room_zone", "filter_applied"],
+          "properties": {
+            "room_zone": { "type": "string", "minLength": 1 },
+            "filter_applied": { "type": ["string", "null"] }
+          }
+        }
+      }
+    },
+    "acknowledgement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "required",
+        "comment_required",
+        "acknowledged_by_role",
+        "acknowledged_at",
+        "quick_tag",
+        "comment_optional"
+      ],
+      "properties": {
+        "status": { "type": "string", "enum": ["pending", "acknowledged", "dismissed"] },
+        "required": { "type": "boolean" },
+        "comment_required": { "type": "boolean", "const": false },
+        "acknowledged_by_role": {
+          "type": ["string", "null"],
+          "enum": [null, "care_staff", "nurse", "care_manager", "facility_admin"]
+        },
+        "acknowledged_at": { "type": ["string", "null"], "format": "date-time" },
+        "quick_tag": {
+          "type": ["string", "null"],
+          "enum": [null, "extra_caution_noted", "night_shift_handed_over", "already_in_practice"]
+        },
+        "comment_optional": { "type": ["string", "null"], "maxLength": 500 }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "acknowledged" } } },
+          "then": {
+            "required": ["acknowledged_by_role", "acknowledged_at"],
+            "properties": {
+              "acknowledged_by_role": { "type": "string", "minLength": 1 },
+              "acknowledged_at": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      ]
+    },
+    "consent_and_governance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "owner_type",
+        "consent_status",
+        "allowed_roles",
+        "allowed_scopes",
+        "external_export_permitted",
+        "human_review"
+      ],
+      "properties": {
+        "owner_type": { "type": "string", "enum": ["subject", "guardian", "subject_or_guardian"] },
+        "consent_status": { "type": "string", "enum": ["granted", "revoked", "pending"] },
+        "allowed_roles": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "enum": ["care_staff", "nurse", "care_manager", "family"] }
+        },
+        "allowed_scopes": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["shift_handover", "care_draft", "emergency_alert"] }
+        },
+        "external_export_permitted": { "type": "boolean", "const": false },
+        "human_review": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["required", "status", "reviewed_by", "reviewed_at"],
+          "properties": {
+            "required": { "type": "boolean", "const": true },
+            "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+            "reviewed_by": { "type": ["string", "null"] },
+            "reviewed_at": { "type": ["string", "null"], "format": "date-time" }
+          }
+        }
+      }
+    },
+    "audit_trail": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["action", "actor_role", "timestamp"],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "created",
+              "consent_granted",
+              "consent_revoked",
+              "acknowledged",
+              "draft_included",
+              "schema_validated"
+            ]
+          },
+          "actor_role": { "type": "string", "minLength": 1 },
+          "timestamp": { "type": "string", "format": "date-time" }
+        }
+      }
+    }
+  }
+}
